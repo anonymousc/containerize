@@ -34,10 +34,36 @@ int exec_data(void *data)
     t_container *Container = static_cast<t_container *>(data);
     char * const args[] = {const_cast<char *>("/bin/bash"), const_cast<char *>("-i"),NULL};
 
-    chroot("/");
+    if(unshare(CLONE_NEWNS) == -1)
+        perror("unshare");
+    mkdir("/tmp/container_root", 0755);
+    // if(mount("proc", "/tmp/container_root/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("tmpfs", "/tmp/container_root/tmp", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("devtmpfs", "/tmp/container_root/dev", "devtmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("sysfs", "/tmp/container_root/sys", "sysfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("tmpfs", "/tmp/container_root/run", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("tmpfs", "/tmp/container_root/var", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("tmpfs", "/tmp/container_root/home", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    //     perror("mount");
+    // if(mount("tmpfs", "/tmp/container_root/run/user", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
+    if (chroot("/tmp/container_root") == -1) 
+    {
+        perror("chroot");
+        exit(1);
+    }
+    if (chdir("/") == -1) {
+        perror("chdir");
+        exit(1);
+    }
     if(mount(NULL, "/", NULL, MS_REC | MS_PRIVATE , NULL) == -1)
         perror("mount");
-    if(mount("proc", "/proc", "proc", 0, NULL) == -1)
+    if(mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) == -1)
         perror("mount");
     if(chdir(getenv("HOME")) == -1)
         perror("chdir");
@@ -51,14 +77,16 @@ int exec_data(void *data)
 void create_namespace(int (fun)(void *), t_container *components)
 {
     std::cout << "entering inside a namespace" << std::endl;
-    int pid = clone(fun, components->LastAddr, CLONE_NEWUTS | CLONE_NEWNS | CLONE_NEWPID | SIGCHLD | CLONE_NEWIPC | CLONE_NEWCGROUP | CLONE_NEWUSER ,  components);
+    int pid = clone(fun, components->LastAddr, CLONE_NEWUTS |\
+        CLONE_NEWNS | CLONE_NEWPID | SIGCHLD | CLONE_NEWIPC |\
+        CLONE_NEWCGROUP | CLONE_NEWUSER | CLONE_FILES ,  components);
     waitpid(pid, NULL, 0);
 }
-
-int main(int argc, char **argv, char **envp)
-{
+extern char **environ;
+int main()
+{ 
     t_container test;
-    init_container(&test, envp);
+    init_container(&test, environ);
     create_namespace(exec_data, &test);
     free(test.StackAddr);
     return 0;
